@@ -6,8 +6,10 @@ All notable changes to this project are documented here, in the style of
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 - Initial documentation baseline
-- M0 (v0.1.0, untagged): CMake static library `irodori` / `Irodori::irodori`
+- M0: CMake static library `irodori` / `Irodori::irodori`
   (C17, no dependencies, install rules, `IRODORI_VERSION_*` macros).
 - `IrodoriStyle` + attribute bits (bold / dim / italic / underline / reverse),
   tagged fg / bg color encoding (`irodori_color_indexed`, `irodori_color_rgb`),
