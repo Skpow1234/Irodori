@@ -8,22 +8,29 @@ irodori/
   src/
     irodori_style.c
     irodori_width.c
-    irodori_truncate.c
-    irodori_join.c
+    irodori_width_tables.h (generated width tables, internal)
     irodori_render.c
-    irodori_degrade.c
+    irodori_truncate.c     (M1, planned)
+    irodori_degrade.c      (M1, planned)
+    irodori_join.c         (M2, planned)
   tests/
+    test_util.h            (tiny assert helper)
     width_cases.c
     golden_ansi.c
-    truncate_fuzz.c        (M3)
+    style_cases.c
+    truncate_fuzz.c        (M3, planned)
+  tools/gen_width_tables.py (regenerates irodori_width_tables.h; not part of the build)
   examples/styled_menu.c
   docs/
+  .github/workflows/ci.yml
   CMakeLists.txt
   CHANGELOG.md
   Containerfile
   .gitignore
   README.md
 ```
+
+Present as of v0.1.0 (M0): everything above except the files marked planned.
 
 No `cmake/Dependencies.cmake` (nothing is fetched) and no `tests/fakes/`
 (nothing to fake): Irodori has no upstream, see [relations.md](relations.md#requires).

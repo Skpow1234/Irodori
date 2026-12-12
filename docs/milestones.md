@@ -15,9 +15,9 @@ v1.0.0 = success metrics met and contract declared stable (see [contract.md](con
 **Goal:** Represent a style and measure display width, rendering bold/fg to ANSI.
 
 **Deliverables:**
-- [ ] Style struct + attr bits
-- [ ] Width for ASCII + intentional multibyte cases
-- [ ] Render bold/fg to ANSI
+- [x] Style struct + attr bits
+- [x] Width for ASCII + intentional multibyte cases
+- [x] Render bold/fg to ANSI
 
 **Exit:** print a styled line in a tiny example (raw ANSI to stdout in the example; unit tests need no terminal).
 

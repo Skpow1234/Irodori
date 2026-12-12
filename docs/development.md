@@ -87,7 +87,7 @@ other repo. The container builds and tests everything.
 
 | CTest label | Tests |
 |-------------|-------|
-| `unit` | `width_cases` (ASCII, common CJK, one ambiguous-width policy), `golden_ansi` (render, pad / truncate, truecolor -> 256 -> 16 degrade), join / stack goldens (M2), truncate fuzz (M3, no mid-sequence splits) |
+| `unit` | `width_cases` (ASCII, common CJK, one ambiguous-width policy), `golden_ansi` (render at each color level; M1 adds pad / truncate, truecolor -> 256 -> 16 degrade), `style_cases` (style struct, color encoding, builders, version macros), join / stack goldens (M2), truncate fuzz (M3, no mid-sequence splits) |
 | `integration` | none. There is no upstream to integrate with |
 
 ```powershell
