@@ -9,15 +9,21 @@ irodori/
     irodori_style.c
     irodori_width.c
     irodori_width_tables.h (generated width tables, internal)
+    irodori_text.c         (M1: shared UTF-8 / escape / cluster scanning + output writer, internal)
+    irodori_text.h         (M1: internal header for the above)
     irodori_render.c
-    irodori_truncate.c     (M1, planned)
-    irodori_degrade.c      (M1, planned)
+    irodori_truncate.c     (M1: truncate, pad, fit)
+    irodori_degrade.c      (M1: RGB -> 256 -> 16)
     irodori_join.c         (M2, planned)
   tests/
     test_util.h            (tiny assert helper)
     width_cases.c
     golden_ansi.c
     style_cases.c
+    truncate_cases.c       (M1)
+    pad_cases.c            (M1: pad + fit)
+    degrade_cases.c        (M1)
+    truncate_property.c    (M1: fixed-seed property test)
     truncate_fuzz.c        (M3, planned)
   tools/gen_width_tables.py (regenerates irodori_width_tables.h; not part of the build)
   examples/styled_menu.c
@@ -30,7 +36,11 @@ irodori/
   README.md
 ```
 
-Present as of v0.1.0 (M0): everything above except the files marked planned.
+Present as of v0.1.0 (M0): the M0 files (style, width, width tables, render, the
+three M0 tests, the example). M1 (unreleased, target v0.2.0) adds the files marked
+M1 and moves the UTF-8 decoding / width / escape scanning out of `irodori_width.c`
+into `irodori_text.c`, shared by width, truncate / pad / fit and render. Files
+marked planned do not exist yet.
 
 No `cmake/Dependencies.cmake` (nothing is fetched) and no `tests/fakes/`
 (nothing to fake): Irodori has no upstream, see [relations.md](relations.md#requires).
@@ -57,9 +67,16 @@ typedef enum {
 } irodori_color_level;
 
 int  irodori_width(const char *utf8, size_t len);
+/* M1 as built: an explicit `len` after `src`, plus pad / fit helpers and a
+   single-color degrade (exact rules: contract.md, "Decisions made in M1") */
 int  irodori_truncate(char *dst, size_t dst_sz,
-                      const char *src, int max_cols, const char *ellipsis);
+                      const char *src, size_t len, int max_cols, const char *ellipsis);
+int  irodori_pad(char *dst, size_t dst_sz, const char *src, size_t len,
+                 int cols, irodori_align align);
+int  irodori_fit(char *dst, size_t dst_sz, const char *src, size_t len,
+                 int cols, const char *ellipsis, irodori_align align);
 IrodoriStyle irodori_degrade(IrodoriStyle s, irodori_color_level level);
+uint32_t     irodori_color_degrade(uint32_t color, irodori_color_level level);
 
 /* render into caller buffer / arena — avoid hidden malloc in hot paths */
 int  irodori_render(char *dst, size_t dst_sz,

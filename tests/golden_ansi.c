@@ -71,13 +71,13 @@ static void test_level_16(void)
     CHECK_STR(R(b, sizeof b, "hi", S(0, 0, irodori_color_indexed(12)), lv), ESC "[104mhi" ESC "[0m");
     CHECK_STR(R(b, sizeof b, "hi", S(0, irodori_color_indexed(2), irodori_color_indexed(9)), lv),
               ESC "[32;101mhi" ESC "[0m");
-    /* colors 16 cannot express are omitted (degrade lands in M1) */
-    CHECK_STR(R(b, sizeof b, "hi", S(0, irodori_color_indexed(200), 0), lv), "hi");
+    /* colors 16 cannot express are degraded to the nearest base color (M1) */
+    CHECK_STR(R(b, sizeof b, "hi", S(0, irodori_color_indexed(200), 0), lv), ESC "[95mhi" ESC "[0m");
     CHECK_STR(R(b, sizeof b, "hi", S(IRODORI_ATTR_BOLD, irodori_color_indexed(200), 0), lv),
-              ESC "[1mhi" ESC "[0m");
-    CHECK_STR(R(b, sizeof b, "hi", S(0, irodori_color_rgb(255, 0, 0), 0), lv), "hi");
+              ESC "[1;95mhi" ESC "[0m");
+    CHECK_STR(R(b, sizeof b, "hi", S(0, irodori_color_rgb(255, 0, 0), 0), lv), ESC "[91mhi" ESC "[0m");
     CHECK_STR(R(b, sizeof b, "hi", S(0, irodori_color_rgb(255, 0, 0), irodori_color_indexed(1)), lv),
-              ESC "[41mhi" ESC "[0m");
+              ESC "[91;41mhi" ESC "[0m");
 }
 
 static void test_level_256(void)
@@ -96,10 +96,13 @@ static void test_level_256(void)
     CHECK_STR(R(b, sizeof b, "hi", S(0, irodori_color_indexed(3), irodori_color_indexed(10)), lv),
               ESC "[33;102mhi" ESC "[0m");
     CHECK_STR(R(b, sizeof b, "hi", S(IRODORI_ATTR_BOLD, 0, 0), lv), ESC "[1mhi" ESC "[0m");
-    /* RGB cannot be expressed at 256 (degrade lands in M1): omitted */
-    CHECK_STR(R(b, sizeof b, "hi", S(0, irodori_color_rgb(1, 2, 3), 0), lv), "hi");
+    /* RGB cannot be expressed at 256: degraded to the nearest palette index (M1) */
+    CHECK_STR(R(b, sizeof b, "hi", S(0, irodori_color_rgb(1, 2, 3), 0), lv),
+              ESC "[38;5;16mhi" ESC "[0m");
     CHECK_STR(R(b, sizeof b, "hi", S(IRODORI_ATTR_UNDERLINE, irodori_color_rgb(1, 2, 3), 0), lv),
-              ESC "[4mhi" ESC "[0m");
+              ESC "[4;38;5;16mhi" ESC "[0m");
+    CHECK_STR(R(b, sizeof b, "hi", S(0, irodori_color_rgb(255, 0, 0), irodori_color_rgb(0, 0, 255)), lv),
+              ESC "[38;5;196;48;5;21mhi" ESC "[0m");
 }
 
 static void test_level_true(void)
@@ -127,6 +130,82 @@ static void test_level_true(void)
     CHECK_STR(R(b, sizeof b, "hi", S(IRODORI_ATTR_REVERSE, 0, 0), lv), ESC "[7mhi" ESC "[0m");
     /* empty text: nothing, not a pointless escape pair */
     CHECK_STR(R(b, sizeof b, "", S(IRODORI_ATTR_BOLD, 0, 0), lv), "");
+}
+
+static void test_degrade_golden_truecolor_style(void)
+{
+    char b[160];
+    IrodoriStyle st = S(IRODORI_ATTR_BOLD, irodori_color_rgb(255, 128, 0), irodori_color_rgb(18, 52, 86));
+    CHECK_STR(R(b, sizeof b, "hi", st, IRODORI_COLOR_NONE), "hi");
+    CHECK_STR(R(b, sizeof b, "hi", st, IRODORI_COLOR_16), ESC "[1;33;40mhi" ESC "[0m");
+    CHECK_STR(R(b, sizeof b, "hi", st, IRODORI_COLOR_256),
+              ESC "[1;38;5;208;48;5;237mhi" ESC "[0m");
+    CHECK_STR(R(b, sizeof b, "hi", st, IRODORI_COLOR_TRUE),
+              ESC "[1;38;2;255;128;0;48;2;18;52;86mhi" ESC "[0m");
+}
+
+static void test_degrade_golden_indexed_style(void)
+{
+    char b[160];
+    IrodoriStyle st = S(0, irodori_color_indexed(200), irodori_color_indexed(17));
+    CHECK_STR(R(b, sizeof b, "hi", st, IRODORI_COLOR_NONE), "hi");
+    CHECK_STR(R(b, sizeof b, "hi", st, IRODORI_COLOR_16), ESC "[95;40mhi" ESC "[0m");
+    CHECK_STR(R(b, sizeof b, "hi", st, IRODORI_COLOR_256), ESC "[38;5;200;48;5;17mhi" ESC "[0m");
+    CHECK_STR(R(b, sizeof b, "hi", st, IRODORI_COLOR_TRUE), ESC "[38;5;200;48;5;17mhi" ESC "[0m");
+}
+
+static void test_render_is_degrade_then_render(void)
+{
+    IrodoriStyle styles[4];
+    int i;
+    int lv;
+    int ok = 1;
+    styles[0] = S(IRODORI_ATTR_BOLD, irodori_color_rgb(255, 170, 0), irodori_color_rgb(10, 20, 30));
+    styles[1] = S(0, irodori_color_indexed(231), irodori_color_indexed(9));
+    styles[2] = S(IRODORI_ATTR_ITALIC | IRODORI_ATTR_REVERSE, 0, irodori_color_rgb(128, 128, 128));
+    styles[3] = S(0x8000u, 0x03000001u, irodori_color_indexed(44));
+    for (i = 0; i < 4; i++) {
+        for (lv = IRODORI_COLOR_NONE; lv <= IRODORI_COLOR_TRUE; lv++) {
+            char a[160];
+            char c[160];
+            int na = irodori_render(a, sizeof a, "text", styles[i], (irodori_color_level)lv);
+            int nc = irodori_render(c, sizeof c, "text",
+                                    irodori_degrade(styles[i], (irodori_color_level)lv),
+                                    (irodori_color_level)lv);
+            ok = ok && na >= 0 && na == nc && strcmp(a, c) == 0;
+            /* a degraded style is fully expressible: rendering it at TRUE gives the same bytes */
+            if (lv > IRODORI_COLOR_NONE) {
+                nc = irodori_render(c, sizeof c, "text",
+                                    irodori_degrade(styles[i], (irodori_color_level)lv),
+                                    IRODORI_COLOR_TRUE);
+                ok = ok && na == nc && strcmp(a, c) == 0;
+            }
+        }
+    }
+    CHECK(ok);
+}
+
+static void test_fit_then_render_row(void)
+{
+    /* the list-row pipeline: fit text to the cell width, then style the cell */
+    char cell[64];
+    char b[160];
+    IrodoriStyle sel = S(IRODORI_ATTR_BOLD, irodori_color_indexed(0), irodori_color_indexed(10));
+
+    CHECK_INT(irodori_fit(cell, sizeof cell, "Start game now", IRODORI_NPOS, 8, "\xE2\x80\xA6",
+                          IRODORI_ALIGN_LEFT), 10);
+    CHECK_STR(R(b, sizeof b, cell, sel, IRODORI_COLOR_16),
+              ESC "[1;30;102mStart g\xE2\x80\xA6" ESC "[0m");
+    CHECK_STR(R(b, sizeof b, cell, sel, IRODORI_COLOR_NONE), "Start g\xE2\x80\xA6");
+    CHECK_INT(irodori_fit(cell, sizeof cell, "Quit", IRODORI_NPOS, 8, "\xE2\x80\xA6",
+                          IRODORI_ALIGN_LEFT), 8);
+    CHECK_STR(R(b, sizeof b, cell, sel, IRODORI_COLOR_256),
+              ESC "[1;30;102mQuit    " ESC "[0m"); /* padding inside the styled cell */
+    /* CJK cell, right aligned, truecolor degraded for a 256 terminal */
+    CHECK_INT(irodori_fit(cell, sizeof cell, "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", IRODORI_NPOS, 7,
+                          "\xE2\x80\xA6", IRODORI_ALIGN_RIGHT), 10);
+    CHECK_STR(R(b, sizeof b, cell, S(0, irodori_color_rgb(255, 0, 0), 0), IRODORI_COLOR_256),
+              ESC "[38;5;196m \xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E" ESC "[0m");
 }
 
 static void test_text_verbatim(void)
@@ -256,6 +335,10 @@ int main(void)
     test_level_16();
     test_level_256();
     test_level_true();
+    test_degrade_golden_truecolor_style();
+    test_degrade_golden_indexed_style();
+    test_render_is_degrade_then_render();
+    test_fit_then_render_row();
     test_text_verbatim();
     test_width_ignores_render_escapes();
     test_buffer_bounds();

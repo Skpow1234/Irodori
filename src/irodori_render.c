@@ -1,12 +1,15 @@
 /*
  * Render text + IrodoriStyle to an ANSI SGR string in a caller buffer.
  *
+ * The style is degraded to the requested irodori_color_level first (see
+ * irodori_degrade.c), so every color the level can express is emitted.
+ *
  * No allocation: the SGR parameter list is built in a small fixed stack
  * buffer whose worst case is far below its size (see SGR_BUF_SIZE).
  */
 #include "irodori/irodori.h"
 
-#include <string.h>
+#include "irodori_text.h"
 
 #define COLOR_TAG_SHIFT 24
 #define COLOR_TAG_INDEXED 0x01u
@@ -59,8 +62,9 @@ static void sgr_param(sgr_params *p, unsigned v)
 }
 
 /* Append the SGR parameters for one color slot (base 30 = fg, 40 = bg).
-   Colors the level cannot express are omitted. */
-static void sgr_color(sgr_params *p, uint32_t color, unsigned base, irodori_color_level level)
+   The style was already degraded to the render level, so whatever is
+   encoded here is expressible at that level. */
+static void sgr_color(sgr_params *p, uint32_t color, unsigned base)
 {
     uint32_t tag = color >> COLOR_TAG_SHIFT;
     uint32_t payload = color & 0x00FFFFFFu;
@@ -71,14 +75,14 @@ static void sgr_color(sgr_params *p, uint32_t color, unsigned base, irodori_colo
             sgr_param(p, base + n);
         } else if (n < 16u) {
             sgr_param(p, base + 60u + (n - 8u)); /* bright: 90-97 / 100-107 */
-        } else if (level >= IRODORI_COLOR_256) {
+        } else {
             sgr_param(p, base + 8u);
             sgr_put_char(p, ';');
             sgr_put_number(p, 5u);
             sgr_put_char(p, ';');
             sgr_put_number(p, n);
         }
-    } else if (tag == COLOR_TAG_RGB && level >= IRODORI_COLOR_TRUE) {
+    } else if (tag == COLOR_TAG_RGB) {
         sgr_param(p, base + 8u);
         sgr_put_char(p, ';');
         sgr_put_number(p, 2u);
@@ -92,7 +96,8 @@ static void sgr_color(sgr_params *p, uint32_t color, unsigned base, irodori_colo
     /* any other tag / malformed payload: treated as default, nothing emitted */
 }
 
-static void build_params(sgr_params *p, IrodoriStyle style, irodori_color_level level)
+/* `style` must already be degraded to the render level. */
+static void build_params(sgr_params *p, IrodoriStyle style)
 {
     uint16_t a = (uint16_t)(style.attrs & ATTR_KNOWN_MASK);
 
@@ -112,25 +117,9 @@ static void build_params(sgr_params *p, IrodoriStyle style, irodori_color_level 
     if (a & IRODORI_ATTR_REVERSE) {
         sgr_param(p, 7u);
     }
-    sgr_color(p, style.fg, 30u, level);
-    sgr_color(p, style.bg, 40u, level);
+    sgr_color(p, style.fg, 30u);
+    sgr_color(p, style.bg, 40u);
     p->buf[p->len] = '\0';
-}
-
-/* Bounded writer: always counts, writes only while it fits (keeping one
-   byte for the NUL). The caller discards partial output on overflow. */
-typedef struct {
-    char *dst;
-    size_t cap;
-    size_t n;
-} out_buf;
-
-static void out_put(out_buf *o, const char *s, size_t len)
-{
-    if (o->dst != NULL && o->n < o->cap && len <= o->cap - o->n - 1u) {
-        memcpy(o->dst + o->n, s, len);
-    }
-    o->n += len;
 }
 
 int irodori_render(char *dst, size_t dst_sz,
@@ -139,7 +128,7 @@ int irodori_render(char *dst, size_t dst_sz,
     static const char sgr_open[] = {'\x1b', '['};
     static const char sgr_close[] = {'\x1b', '[', '0', 'm'};
     sgr_params params;
-    out_buf o;
+    irodori_out o;
     size_t text_len = 0;
 
     /* A failed call leaves dst empty (dst[0] = '\0') whenever dst has room. */
@@ -166,30 +155,20 @@ int irodori_render(char *dst, size_t dst_sz,
     params.len = 0;
     params.buf[0] = '\0';
     if (level != IRODORI_COLOR_NONE && text_len > 0u) {
-        build_params(&params, style, level);
+        build_params(&params, irodori_degrade(style, level));
     }
 
-    o.dst = dst;
-    o.cap = dst_sz;
-    o.n = 0;
+    irodori_out_init(&o, dst, dst_sz);
 
     if (params.len > 0u) {
-        out_put(&o, sgr_open, sizeof sgr_open);
-        out_put(&o, params.buf, params.len);
-        out_put(&o, "m", 1u);
+        irodori_out_put(&o, sgr_open, sizeof sgr_open);
+        irodori_out_put(&o, params.buf, params.len);
+        irodori_out_put(&o, "m", 1u);
     }
-    out_put(&o, text, text_len);
+    irodori_out_put(&o, text, text_len);
     if (params.len > 0u) {
-        out_put(&o, sgr_close, sizeof sgr_close);
+        irodori_out_put(&o, sgr_close, sizeof sgr_close);
     }
 
-    if (dst == NULL) {
-        return (int)o.n; /* size query */
-    }
-    if (o.n >= dst_sz) {
-        dst[0] = '\0';
-        return IRODORI_ERR_BUFFER;
-    }
-    dst[o.n] = '\0';
-    return (int)o.n;
+    return irodori_out_finish(&o);
 }

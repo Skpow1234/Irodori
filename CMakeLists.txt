@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(Irodori VERSION 0.1.0 LANGUAGES C)
+project(Irodori VERSION 0.2.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 
@@ -49,7 +49,10 @@ endfunction()
 # ---------------------------------------------------------------------------
 add_library(irodori STATIC
   src/irodori_style.c
+  src/irodori_text.c
   src/irodori_width.c
+  src/irodori_truncate.c
+  src/irodori_degrade.c
   src/irodori_render.c)
 add_library(Irodori::irodori ALIAS irodori)
 
@@ -68,7 +71,9 @@ irodori_set_warnings(irodori)
 if(IRODORI_BUILD_TESTS)
   enable_testing()
 
-  foreach(test_name width_cases golden_ansi style_cases)
+  foreach(test_name
+    width_cases golden_ansi style_cases
+    truncate_cases pad_cases degrade_cases truncate_property)
     add_executable(${test_name} tests/${test_name}.c)
     target_link_libraries(${test_name} PRIVATE irodori)
     irodori_set_standard(${test_name})

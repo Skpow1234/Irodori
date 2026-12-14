@@ -1,6 +1,10 @@
-/* Tiny M0 demo: prints a styled menu as raw ANSI to stdout.
+/* Tiny demo: prints a styled menu as raw ANSI to stdout.
  *
  *   styled_menu [none|16|256|true]     (default: true)
+ *
+ * Every cell is fitted to exactly 24 columns (irodori_fit: width-correct
+ * truncate with an ellipsis, then pad) and then styled; the truecolor title is
+ * degraded to 256 / 16 colors by irodori_render for the lower levels.
  *
  * Irodori only builds strings; this example writes them. Opening / restoring
  * the terminal is the caller's job (Kuchi in the stack), so on an old Windows
@@ -25,21 +29,27 @@ static irodori_color_level parse_level(const char *arg)
     return IRODORI_COLOR_TRUE;
 }
 
-/* Print `label` styled, then pad with spaces to `cols` display columns. */
+/* Print `label` fitted to exactly `cols` display columns (cut with an ellipsis
+   character when too long, padded with spaces when short), styled as one cell. */
 static void print_cell(const char *label, IrodoriStyle style, irodori_color_level level, int cols)
 {
-    char out[256];
-    int w = irodori_width(label, IRODORI_NPOS);
-    int n = irodori_render(out, sizeof out, label, style, level);
-    int i;
+    char cell[256];
+    char out[512];
 
-    if (n < 0 || w < 0) {
+    if (irodori_fit(cell, sizeof cell, label, IRODORI_NPOS, cols, "\xE2\x80\xA6",
+                    IRODORI_ALIGN_LEFT) < 0) {
+        return;
+    }
+    if (irodori_render(out, sizeof out, cell, style, level) < 0) {
         return;
     }
     fputs(out, stdout);
-    for (i = w; i < cols; i++) {
-        fputc(' ', stdout);
-    }
+}
+
+static void print_row(const char *label, IrodoriStyle style, irodori_color_level level)
+{
+    print_cell(label, style, level, 24);
+    fputc('\n', stdout);
 }
 
 int main(int argc, char **argv)
@@ -55,15 +65,15 @@ int main(int argc, char **argv)
     IrodoriStyle item = irodori_style_with_fg(irodori_style_plain(), irodori_color_indexed(7));
     IrodoriStyle hint = irodori_style_with_attrs(irodori_style_plain(), IRODORI_ATTR_DIM | IRODORI_ATTR_ITALIC);
 
-    print_cell("Irodori menu", title, level, 24);
-    fputc('\n', stdout);
-    print_cell("> Start", selected, level, 24);
-    fputc('\n', stdout);
-    print_cell("  \xE8\xA8\xAD\xE5\xAE\x9A (settings)", item, level, 24); /* CJK: width != bytes */
-    fputc('\n', stdout);
-    print_cell("  Quit", item, level, 24);
-    fputc('\n', stdout);
-    print_cell("up/down to move", hint, level, 24);
-    fputc('\n', stdout);
+    print_row("Irodori menu", title, level);
+    print_row("> Start", selected, level);
+    print_row("  \xE8\xA8\xAD\xE5\xAE\x9A (settings)", item, level); /* CJK: width != bytes */
+    print_row("  Quit", item, level);
+    print_row("  A very long entry that needs clipping", item, level); /* ellipsis */
+    /* wide characters are cut between characters, never in the middle of one */
+    print_row("  \xE3\x81\x93\xE3\x82\x93\xE3\x81\xAB\xE3\x81\xA1\xE3\x81\xAF\xE4\xB8\x96\xE7\x95\x8C"
+              "\xE3\x81\xAE\xE3\x83\xA1\xE3\x83\x8B\xE3\x83\xA5\xE3\x83\xBC",
+              item, level);
+    print_row("up/down to move", hint, level);
     return 0;
 }

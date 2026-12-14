@@ -87,12 +87,25 @@ other repo. The container builds and tests everything.
 
 | CTest label | Tests |
 |-------------|-------|
-| `unit` | `width_cases` (ASCII, common CJK, one ambiguous-width policy), `golden_ansi` (render at each color level; M1 adds pad / truncate, truecolor -> 256 -> 16 degrade), `style_cases` (style struct, color encoding, builders, version macros), join / stack goldens (M2), truncate fuzz (M3, no mid-sequence splits) |
+| `unit` | `width_cases` (ASCII, common CJK, one ambiguous-width policy), `golden_ansi` (render at each color level, including the truecolor -> 256 -> 16 degrade and the fit-then-render row pipeline), `style_cases` (style struct, color encoding, builders, version macros), `truncate_cases`, `pad_cases` (pad and fit), `degrade_cases` (M1), `truncate_property` (M1: deterministic randomized checks of truncate / pad / fit), join / stack goldens (M2), truncate fuzz (M3, no mid-sequence splits) |
 | `integration` | none. There is no upstream to integrate with |
 
 ```powershell
 ctest --test-dir build-linux -L unit --output-on-failure
 ```
+
+**Sanitizers (recommended after touching text handling):** there is no CMake
+option; pass the flags through `CMAKE_C_FLAGS` in the container. The property
+and exact-size-buffer tests are written to make ASan report any over-read or
+overflow.
+
+```powershell
+podman run --rm -v "${PWD}:/work/Irodori" -w /work/Irodori irodori-dev bash -c "cmake -S . -B /tmp/b-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DIRODORI_WARNINGS_AS_ERRORS=ON -DCMAKE_C_FLAGS='-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer' && cmake --build /tmp/b-asan && ctest --test-dir /tmp/b-asan --output-on-failure"
+```
+
+Building in `/tmp` inside the container keeps root-owned build files out of the
+mounted repo; use `-DCMAKE_BUILD_TYPE=Release` in a second build dir for a
+release check.
 
 **Fakes:** none. There is no upstream behavior to replace (no I/O, no runtime),
 so `tests/fakes/` does not exist.

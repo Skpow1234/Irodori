@@ -29,12 +29,26 @@ v1.0.0 = success metrics met and contract declared stable (see [contract.md](con
 **Goal:** Width-correct truncate and pad, and a truecolor -> 256 -> 16 degrade path driven by `irodori_color_level`.
 
 **Deliverables:**
-- [ ] Width-correct truncate with ellipsis
-- [ ] Pad left/right
-- [ ] truecolor → 256 → 16 path
-- [ ] Golden tests
+- [x] Width-correct truncate with ellipsis (`irodori_truncate`)
+- [x] Pad left/right (`irodori_pad`, with centre) and a combined "exactly N columns" helper (`irodori_fit`)
+- [x] truecolor → 256 → 16 path (`irodori_degrade`, `irodori_color_degrade`; `irodori_render` degrades to the level first)
+- [x] Golden tests (`tests/golden_ansi.c` covers each `irodori_color_level`)
 
 **Verify:** `ctest -L unit` passes, including golden output for each `irodori_color_level`.
+
+**Status:** implemented, uncommitted and untagged; the release commit bumps the
+version to 0.2.0 and is tagged `v0.2.0`.
+
+**Verified on (M1):** Linux, GCC 15.3 (Podman `gcc:15` image from the
+`Containerfile`), CMake + Ninja, `-DIRODORI_WARNINGS_AS_ERRORS=ON`: Debug,
+Release, and Debug / Release with `-fsanitize=address,undefined`; all 7 unit
+test executables pass (new: `truncate_cases`, `pad_cases`, `degrade_cases`,
+`truncate_property`; extended: `golden_ansi`). **Not verified:** native
+Windows / MSVC (the CI `windows-msvc` job is the first MSVC build of the M1 code)
+and native Windows gcc; no real terminal was used (the example output was
+inspected as raw bytes only); other compilers (clang) were not run. The
+`truncate_property` test is a fixed-seed property test, not the M3 fuzz
+deliverable.
 
 **Requires:** none.
 

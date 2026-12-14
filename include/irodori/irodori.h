@@ -5,7 +5,8 @@
  * state, no hidden allocation, no dependencies. See docs/contract.md for the
  * API contract and docs/architecture.md for the design.
  *
- * Status: v0.1.0 (M0: style + width + ANSI render). Experimental until v1.0.0.
+ * Status: v0.1.0 released (M0: style + width + ANSI render); M1 (truncate / pad /
+ * fit / degrade) is unreleased, target tag v0.2.0. Experimental until v1.0.0.
  */
 #ifndef IRODORI_IRODORI_H
 #define IRODORI_IRODORI_H
@@ -20,7 +21,7 @@ extern "C" {
 /* Keep in sync with project(Irodori VERSION ...) in CMakeLists.txt
    (checked by the style_cases test). */
 #define IRODORI_VERSION_MAJOR 0
-#define IRODORI_VERSION_MINOR 1
+#define IRODORI_VERSION_MINOR 2
 #define IRODORI_VERSION_PATCH 0
 
 /* ------------------------------------------------------------------ */
@@ -85,6 +86,20 @@ typedef enum {
 uint32_t irodori_color_indexed(uint8_t n);
 uint32_t irodori_color_rgb(uint8_t r, uint8_t g, uint8_t b);
 
+/* Degrade a color / a style to what `level` can express (the style version
+   changes fg and bg only; attrs are kept):
+     IRODORI_COLOR_TRUE  everything unchanged
+     IRODORI_COLOR_256   RGB -> nearest xterm-256 index (cube 16..231 or gray
+                         232..255); indexed colors unchanged
+     IRODORI_COLOR_16    RGB and indexed 16..255 -> nearest of the 16 base colors
+     IRODORI_COLOR_NONE  every color -> IRODORI_COLOR_DEFAULT
+   "Nearest" uses an integer perceptual (redmean) distance, ties to the lowest
+   index; the exact algorithm is in docs/contract.md. A malformed color becomes
+   IRODORI_COLOR_DEFAULT. A level outside the enum is clamped (below NONE ->
+   NONE, above TRUE -> TRUE). Pure functions, idempotent per level. */
+uint32_t irodori_color_degrade(uint32_t color, irodori_color_level level);
+IrodoriStyle irodori_degrade(IrodoriStyle s, irodori_color_level level);
+
 /* Value-style builders: each returns a modified copy, so calls chain:
      irodori_style_with_attrs(irodori_style_with_fg(irodori_style_plain(), c),
                               IRODORI_ATTR_BOLD)
@@ -114,6 +129,68 @@ IrodoriStyle irodori_style_without_attrs(IrodoriStyle s, uint16_t attrs); /* cle
 int irodori_width(const char *utf8, size_t len);
 
 /* ------------------------------------------------------------------ */
+/* Truncate / pad / fit                                                */
+/* ------------------------------------------------------------------ */
+
+/* Where text sits inside a wider field: LEFT = flush left (padding goes on the
+   right), RIGHT = flush right (padding on the left), CENTER = padding split,
+   the odd column goes on the right. */
+typedef enum {
+    IRODORI_ALIGN_LEFT = 0,
+    IRODORI_ALIGN_RIGHT,
+    IRODORI_ALIGN_CENTER
+} irodori_align;
+
+/*
+ * The three functions below take `src` / `len` like irodori_width (len ==
+ * IRODORI_NPOS: NUL-terminated; NULL only with len == 0, treated as ""), write
+ * into the caller buffer `dst` like irodori_render (NUL-terminated, all-or-
+ * nothing: on failure dst[0] = '\0' when dst_sz > 0; size query with dst ==
+ * NULL and dst_sz == 0) and return the bytes written (excluding the NUL) or a
+ * negative irodori_status. `dst` must not overlap `src` or `ellipsis`. An
+ * output longer than INT_MAX bytes returns IRODORI_ERR_TOO_LONG.
+ *
+ * Text is measured and cut like irodori_width counts it, in layout units that
+ * are never split: a UTF-8 sequence, a wide character, a base character with
+ * its combining marks / variation selectors / skin-tone modifier, a ZWJ join
+ * ("emoji ZWJ emoji"), a regional-indicator pair, an ANSI escape sequence.
+ * Invalid UTF-8 bytes are 1-column units copied verbatim (the output is valid
+ * UTF-8 whenever the input is). Escape sequences are zero-width and kept in
+ * order, including those after the cut, so styles opened in dropped text are
+ * closed. Tab and newline are zero-width controls, not laid out.
+ * A negative column count is treated as 0.
+ */
+
+/*
+ * Cut `src` to at most `max_cols` columns. Text that already fits is copied
+ * unchanged (no ellipsis). Otherwise the longest leading run of units that
+ * fits in max_cols minus the ellipsis width is kept, followed by `ellipsis`
+ * (NULL or "" = hard cut). The result can be narrower than max_cols when the
+ * next unit is wide. If the ellipsis itself is wider than max_cols, no text is
+ * kept and only the leading part of the ellipsis that fits is written
+ * (nothing for max_cols == 0).
+ */
+int irodori_truncate(char *dst, size_t dst_sz, const char *src, size_t len, int max_cols,
+                     const char *ellipsis);
+
+/*
+ * Pad `src` with spaces to at least `cols` columns, aligned as `align`. Text
+ * that is already `cols` wide or wider is copied unchanged (never cut).
+ * IRODORI_ERR_ARG for an align value outside the enum.
+ */
+int irodori_pad(char *dst, size_t dst_sz, const char *src, size_t len, int cols,
+                irodori_align align);
+
+/*
+ * Fit `src` into exactly `cols` columns: irodori_truncate() to `cols`, then
+ * irodori_pad() with `align`. The result is exactly `cols` columns wide
+ * (irodori_width == cols), also for cols == 0 (empty output apart from
+ * escape sequences).
+ */
+int irodori_fit(char *dst, size_t dst_sz, const char *src, size_t len, int cols,
+                const char *ellipsis, irodori_align align);
+
+/* ------------------------------------------------------------------ */
 /* Render                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -124,8 +201,9 @@ int irodori_width(const char *utf8, size_t len);
  * the effective style is plain or `text` is empty).
  *
  * - IRODORI_COLOR_NONE emits no escape sequences at all.
- * - A color the level cannot express is omitted (no degrade before M1):
- *   RGB below TRUE, indexed 16..255 at 16 colors.
+ * - The style is first degraded to `level` with irodori_degrade(): RGB at 256
+ *   becomes the nearest xterm-256 index, RGB or indexed 16..255 at 16 colors
+ *   the nearest of the 16 base colors.
  * - All-or-nothing: if the result does not fit in dst_sz bytes (including
  *   the NUL), nothing partial is written (dst[0] = '\0' when dst_sz > 0)
  *   and IRODORI_ERR_BUFFER is returned.

@@ -6,6 +6,32 @@ All notable changes to this project are documented here, in the style of
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+- M1 (Truncate / pad / degrade):
+- `irodori_truncate`: width-correct truncate with an optional ellipsis. Never
+  splits a UTF-8 sequence, a wide character, a combining sequence, a ZWJ
+  sequence, a flag pair or an ANSI escape sequence; escape sequences after the
+  cut are kept so styles are closed. Ellipsis wider than the space is clipped;
+  `max_cols <= 0` gives no text.
+- `irodori_pad` (left / right / centre via `irodori_align`) and `irodori_fit`
+  (truncate then pad to exactly N columns, the building block for clipped list
+  rows). Same buffer rules as `irodori_render` (all-or-nothing, size query).
+- `irodori_degrade` / `irodori_color_degrade`: truecolor -> xterm 256 (cube +
+  grays) -> ANSI 16 by an integer perceptual distance, driven by
+  `irodori_color_level`; algorithm documented in `docs/contract.md`.
+- Changed: `irodori_render` now degrades the style to the requested level instead
+  of omitting colors the level cannot express (RGB at 256 / 16 colors and
+  indexed 16..255 at 16 colors are now emitted as the nearest supported color).
+- Internal: UTF-8 / escape scanning moved from `irodori_width.c` into the shared
+  `src/irodori_text.c` (`irodori_width` behavior unchanged); the bounded output
+  writer is shared with render.
+- Tests: new `truncate_cases`, `pad_cases`, `degrade_cases`, `truncate_property`
+  (fixed-seed randomized checks, also run under ASan / UBSan); `golden_ansi`
+  extended with goldens for every `irodori_color_level`; all labelled `unit`.
+- `examples/styled_menu.c` fits every cell with `irodori_fit` (ellipsis, CJK) and
+  shows the degrade at each level.
+
 ## [0.1.0] - 2026-12-12
 
 - Initial documentation baseline
