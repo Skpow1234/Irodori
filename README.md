@@ -5,6 +5,11 @@ Terminal styling and text-measure library for the Chakai Stack. C17 static libra
 
 Requires: nothing.
 
+Provides: styles (`IrodoriStyle`), display width, truncate / pad / fit, color degrade and
+ANSI render, and (v0.3.0) join helpers: `irodori_join_h` / `irodori_stack_v` place
+multi-line text blocks side by side or one under the other with exact column
+widths (see [docs/contract.md](docs/contract.md); demo: `examples/styled_menu.c`).
+
 ## Documentation
 
 All project documentation lives in [`docs/`](docs/).

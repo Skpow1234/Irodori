@@ -87,7 +87,7 @@ other repo. The container builds and tests everything.
 
 | CTest label | Tests |
 |-------------|-------|
-| `unit` | `width_cases` (ASCII, common CJK, one ambiguous-width policy), `golden_ansi` (render at each color level, including the truecolor -> 256 -> 16 degrade and the fit-then-render row pipeline), `style_cases` (style struct, color encoding, builders, version macros), `truncate_cases`, `pad_cases` (pad and fit), `degrade_cases` (M1), `truncate_property` (M1: deterministic randomized checks of truncate / pad / fit), join / stack goldens (M2), truncate fuzz (M3, no mid-sequence splits) |
+| `unit` | `width_cases` (ASCII, common CJK, one ambiguous-width policy), `golden_ansi` (render at each color level, including the truecolor -> 256 -> 16 degrade and the fit-then-render row pipeline), `style_cases` (style struct, color encoding, builders, version macros), `truncate_cases`, `pad_cases` (pad and fit), `degrade_cases` (M1), `truncate_property` (M1: deterministic randomized checks of truncate / pad / fit), `block_cases`, `join_cases`, `stack_cases` (M2: `irodori_block_size`, `irodori_join_h`, `irodori_stack_v`), `join_property` (M2: fixed-seed checks against an oracle built from `irodori_fit`, exact-size heap buffers), `join_golden` (M2: the menu layout at each color level), truncate fuzz (M3, no mid-sequence splits) |
 | `integration` | none. There is no upstream to integrate with |
 
 ```powershell

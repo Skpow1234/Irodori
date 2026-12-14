@@ -97,4 +97,15 @@ int irodori_out_check(char *dst, size_t dst_sz);
    IRODORI_ERR_TOO_LONG. */
 int irodori_out_finish(irodori_out *o);
 
+/* ------------------------------------------------------------------ */
+/* Fit core (implemented in irodori_truncate.c)                        */
+/* ------------------------------------------------------------------ */
+
+/* Write s[0..n) fitted to exactly `cols` columns (cols >= 0, align valid) to
+   `o`: the body of irodori_fit. `ell` / `ell_n` is the already prepared
+   ellipsis and `ell_w` its width (irodori_text_measure). Never fails; overflow
+   is reported by irodori_out_finish like for every writer. */
+void irodori_text_fit(irodori_out *o, const unsigned char *s, size_t n, int cols,
+                      const unsigned char *ell, size_t ell_n, int ell_w, irodori_align align);
+
 #endif /* IRODORI_TEXT_H */

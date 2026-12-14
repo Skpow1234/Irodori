@@ -36,8 +36,7 @@ v1.0.0 = success metrics met and contract declared stable (see [contract.md](con
 
 **Verify:** `ctest -L unit` passes, including golden output for each `irodori_color_level`.
 
-**Status:** implemented, uncommitted and untagged; the release commit bumps the
-version to 0.2.0 and is tagged `v0.2.0`.
+**Status:** released as v0.2.0.
 
 **Verified on (M1):** Linux, GCC 15.3 (Podman `gcc:15` image from the
 `Containerfile`), CMake + Ninja, `-DIRODORI_WARNINGS_AS_ERRORS=ON`: Debug,
@@ -56,11 +55,27 @@ deliverable.
 **Goal:** Compose styled fragments horizontally and vertically for simple layouts.
 
 **Deliverables:**
-- [ ] Horizontal join
-- [ ] Vertical stack
-- [ ] Join helpers cover a menu-style layout (see `examples/styled_menu.c`)
+- [x] Horizontal join (`irodori_join_h`: per-column width, alignment, vertical alignment, gutter; plus `irodori_block_size`)
+- [x] Vertical stack (`irodori_stack_v`: gap, equal-width padding, alignment)
+- [x] Join helpers cover a menu-style layout (`examples/styled_menu.c` builds title / two-column body / hint with them; `tests/join_golden.c` has the layout as goldens at every color level)
 
 **Verify:** `ctest -L unit` passes with join / stack goldens; the menu example renders as expected.
+
+**Status:** implemented for v0.3.0 (the release commit bumps the version to
+0.3.0); not committed or tagged by the implementing change.
+
+**Verified on (M2):** Linux, GCC 15 (Podman `gcc:15` image from the `Containerfile`),
+CMake + Ninja, `-DIRODORI_WARNINGS_AS_ERRORS=ON`: Debug, Release, and Debug /
+Release with `-fsanitize=address,undefined`; all 12 unit test executables pass
+(new: `block_cases`, `join_cases`, `stack_cases`, `join_property`, `join_golden`;
+47 new test cases, 75 existing unchanged). Five deliberate mutations of the
+fit / join code (a wide character at a cell boundary not padded, middle
+alignment rounding, unpadded gap lines, natural width off by one, a missing
+gutter) are each caught by the new tests. The example output was inspected as
+raw bytes only. **Not verified:** native Windows / MSVC (the CI `windows-msvc`
+job is the first MSVC build of the M2 code) and native Windows gcc; no real
+terminal (rendering of the demo was not looked at in one); clang was not run.
+`join_property` is a fixed-seed property test, not the M3 fuzz deliverable.
 
 **Requires:** none.
 

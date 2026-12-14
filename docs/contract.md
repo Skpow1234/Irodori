@@ -8,11 +8,11 @@ invented here.
 
 | Header | Purpose | Stability |
 |--------|---------|-----------|
-| `irodori/irodori.h` | Single public header: `IrodoriStyle`, `irodori_color_level`, version macros, `irodori_width`, `irodori_render`, style builders and color constructors (v0.1.0); `irodori_truncate`, `irodori_pad`, `irodori_fit`, `irodori_align`, `irodori_degrade`, `irodori_color_degrade` (M1, unreleased, target v0.2.0); join helpers land in M2 | experimental until v1.0.0 |
+| `irodori/irodori.h` | Single public header: `IrodoriStyle`, `irodori_color_level`, version macros, `irodori_width`, `irodori_render`, style builders and color constructors (v0.1.0); `irodori_truncate`, `irodori_pad`, `irodori_fit`, `irodori_align`, `irodori_degrade`, `irodori_color_degrade` (M1, v0.2.0); `IrodoriBlock`, `IrodoriJoinOpts`, `IrodoriStackOpts`, `irodori_valign`, `irodori_block_size`, `irodori_join_h`, `irodori_stack_v`, `IRODORI_JOIN_MAX_BLOCKS`, `IRODORI_JOIN_RESET`, `IRODORI_STACK_WIDEST` (M2, v0.3.0) | experimental until v1.0.0 |
 
 Everything under `src/` (`irodori_style.c`, `irodori_text.c` / `irodori_text.h`,
 `irodori_width.c`, `irodori_width_tables.h`, `irodori_truncate.c`,
-`irodori_degrade.c`, `irodori_render.c`; later `irodori_join.c`) is internal.
+`irodori_degrade.c`, `irodori_render.c`, `irodori_join.c`) is internal.
 
 ---
 
@@ -42,7 +42,7 @@ Everything under `src/` (`irodori_style.c`, `irodori_text.c` / `irodori_text.h`,
 | `irodori_truncate` / `irodori_pad` / `irodori_fit` / `irodori_align` | experimental | Never splits a UTF-8 sequence, wide character or cluster; signatures follow the render style (dst first) plus an explicit `len` |
 | `irodori_degrade` / `irodori_color_degrade` | experimental | Take `irodori_color_level`; the nearest-color algorithm is documented below but may be tuned in 0.x |
 | `irodori_render` | experimental | Caller-owned buffer; degrades to the level before emitting; arena-friendly freeze is an M3 item |
-| Join helpers (horizontal / vertical) | experimental | Scope not decided (see Open items) |
+| `irodori_join_h` / `irodori_stack_v` / `irodori_block_size` / `IrodoriBlock` / `IrodoriJoinOpts` / `IrodoriStackOpts` | experimental | Block = `'\n'`-separated text; struct layouts and option names may change in 0.x (see Decisions made in M2 and Open items) |
 | Version macros | experimental | Names fixed by the shared scheme |
 | Everything in `src/` | internal | Not part of the contract |
 
@@ -155,11 +155,9 @@ bump may change them):
 
 ---
 
-## Decisions made in M1 (unreleased; target tag v0.2.0)
+## Decisions made in M1 (released as v0.2.0)
 
-Still experimental; a minor bump may change them. M1 does not bump the version
-macros / `project(VERSION)`: as in M0 the bump to 0.2.0 belongs to the release
-commit that is tagged `v0.2.0`.
+Still experimental; a minor bump may change them.
 
 ### Truncate / pad / fit
 
@@ -286,6 +284,127 @@ M3 fuzz deliverable.
 
 ---
 
+## Decisions made in M2 (v0.3.0)
+
+Still experimental; a minor bump may change them. Scope rule: Irodori places
+*strings* side by side or one under the other; it has no widgets, no borders,
+no wrapping and no layout engine (see the Rich layout tradeoff in
+[architecture.md](architecture.md)).
+
+```c
+typedef struct { const char *text; size_t len; int width; irodori_align align; } IrodoriBlock;
+typedef enum { IRODORI_VALIGN_TOP = 0, IRODORI_VALIGN_MIDDLE, IRODORI_VALIGN_BOTTOM } irodori_valign;
+typedef struct { const char *gutter; const char *ellipsis; irodori_valign valign; uint32_t flags; } IrodoriJoinOpts;
+typedef struct { int width; int gap; const char *ellipsis; uint32_t flags; } IrodoriStackOpts;
+
+int irodori_block_size(const IrodoriBlock *block, int *width, int *height);
+int irodori_join_h(char *dst, size_t dst_sz, const IrodoriBlock *blocks, size_t n,
+                   const IrodoriJoinOpts *opts);
+int irodori_stack_v(char *dst, size_t dst_sz, const IrodoriBlock *blocks, size_t n,
+                    const IrodoriStackOpts *opts);
+```
+
+- **Block = `'\n'`-separated text, not an array of lines.** The output of
+  `irodori_render` / `irodori_fit` joined with `'\n'`, and the output of a join
+  or stack, are blocks already, so layouts nest without a conversion step and
+  without the caller building pointer arrays. `'\n'` is a *separator*: `""` is
+  one empty line, `"a\nb"` two lines, `"a\n"` two lines (the second empty). That
+  keeps `irodori_join_h` / `irodori_stack_v` output (no trailing `'\n'`) exactly
+  re-readable as a block. Carriage returns and tabs are not special (zero-width
+  controls, as everywhere else): strip `'\r'` first. `text` / `len` follow
+  `irodori_width` (`IRODORI_NPOS`, `NULL` only with `len == 0`), each block is
+  capped at `IRODORI_MAX_INPUT_LEN`.
+- **Lines are split first, then laid out one by one**, as separate bounded
+  slices. A malformed escape sequence at the end of a line therefore cannot
+  swallow the next line or cell of the input (it can still swallow the padding
+  that follows it inside its own cell, see M1 caveat).
+- **`IrodoriBlock.width` / `.align`:** for `irodori_join_h` the column width
+  (`> 0` fixed, `0` = the block's own widest line, negative = `IRODORI_ERR_ARG`)
+  and where each line sits in the column. For `irodori_stack_v` only `align` is
+  read (alignment inside the common width) and `width` is ignored. A
+  zero-initialized block (apart from `text` / `len`) is "natural width, left".
+  `irodori_block_size` reads neither. All blocks are validated before anything is
+  written (`align` outside the enum is `IRODORI_ERR_ARG` even when unused).
+- **`irodori_block_size`:** `*width` = widest line by `irodori_width` (escapes 0),
+  `*height` = line count (>= 1); either pointer may be `NULL`; outputs untouched
+  on error. Returns 0 or a negative status.
+- **`irodori_join_h`:** output row `r` is, for every block in order, the block's
+  line `r - top` fitted with `irodori_fit` semantics (truncate with
+  `opts->ellipsis`, then pad by the block's `align`) to **exactly** the column
+  width, or that many blanks where the block has no line; `opts->gutter` is
+  written between neighbouring columns on every row, blank rows included. The
+  display width of every row is therefore the same: the sum of the column widths
+  plus the gutter widths. A wide character that would straddle a column edge is
+  dropped and its column padded (fit semantics), so the next cell never shifts.
+  Height = tallest block; shorter blocks are placed by `valign` (`TOP`: blank rows
+  below; `BOTTOM`: above; `MIDDLE`: split, the odd row goes below). The last
+  column is padded too (nothing is trimmed). No trailing `'\n'`. `n == 0` gives
+  `""` (and `blocks` may be `NULL`); `0 < n <= IRODORI_JOIN_MAX_BLOCKS` (32), the
+  per-block cursors live on the stack so the join needs no allocation; more is
+  `IRODORI_ERR_ARG`. `gutter` and `ellipsis` are NUL-terminated single lines (`'\n'`
+  inside is `IRODORI_ERR_ARG`). `valign` outside the enum is `IRODORI_ERR_ARG`.
+- **`irodori_stack_v`:** the lines of all blocks one under the other, separated
+  by `'\n'` (no trailing one), `opts->gap` blank lines between consecutive blocks
+  (`0 .. IRODORI_MAX_INPUT_LEN`, negative `IRODORI_ERR_ARG`, larger
+  `IRODORI_ERR_TOO_LONG`). `opts->width`: `0` (default) leaves lines as they
+  are (ragged; with `opts == NULL` and no flags the result is the blocks joined by
+  `'\n'`); `> 0` fits every line to exactly that width (truncate with
+  `opts->ellipsis`, pad by the block's `align`); `IRODORI_STACK_WIDEST` (`-1`)
+  pads to the widest line over all blocks (nothing is cut); any other negative
+  value is `IRODORI_ERR_ARG`. With a width, gap lines are that many blanks too, so
+  the result is a rectangle. `n` is unlimited; `n == 0` gives `""`.
+- **Buffers and errors:** same as `irodori_fit` (`dst` first, NUL-terminated,
+  all-or-nothing with `dst[0] = '\0'` on failure when `dst_sz > 0`, size query
+  with `dst == NULL && dst_sz == 0`, `IRODORI_ERR_ARG` / `_BUFFER` /
+  `_TOO_LONG`, output above `INT_MAX` bytes is `_TOO_LONG` and generation stops
+  early). `dst` must not overlap an input. No allocation, no global state.
+  `opts == NULL` means all defaults (no gutter, hard cut, top, no flags).
+- **Styles (the contract for styled fragments):** the join and the stack **do
+  not parse or repair SGR state**; escape sequences are zero-width units that are
+  copied in order and never split, exactly as in `irodori_fit`. Every line of
+  every block must therefore be *self-contained*: a style it opens it also
+  closes, which is what `irodori_render` writes (`ESC[...m text ESC[0m`). Such
+  fragments compose with no extra work, and cutting a styled line keeps the
+  closing escapes after the cut (M1 rule), so a clipped cell is closed as well.
+  A style left open is **not** closed at the cell or line edge by default: it
+  would bleed into the padding, the gutter and the next cell.
+- **`IRODORI_JOIN_RESET` (opt-in, `opts->flags`):** appends `ESC[0m` after every
+  cell (join) / line (stack) whose text contains an escape sequence, after a
+  gutter that contains one, and after a cell that was cut when the ellipsis
+  contains one. It makes unclosed fragments safe at the cost of 4 bytes per
+  styled cell; for `irodori_render` output it is redundant (a second reset).
+  It resets SGR only (not a hyperlink opened with OSC 8). It is off by default so
+  the default output is the plain composition of the fragments, and a zero-
+  initialized options struct does the obvious thing. Unknown flag bits are
+  ignored (like unknown attribute bits).
+- **Padding vs. style:** the padding a join or stack adds sits *outside* a
+  fragment that was rendered before joining, so a background does not extend over
+  it. To make a highlight cover its whole cell, fit first and render second
+  (`irodori_fit` then `irodori_render`, as `examples/styled_menu.c` and the
+  goldens do), or give the column exactly the fragment's width.
+- **Cells are not isolated at the Unicode level:** text is concatenated, so a
+  cell that starts with a combining mark / ZWJ / variation selector is attached
+  by a terminal to the last character of the previous cell, which the width
+  model cannot see. Irodori does not insert a separator; cells should start with
+  a base character (or a space).
+- **Cost:** a join measures each block once and each line again while fitting it
+  (fit does a dry run): linear in the input size, no quadratic behavior.
+
+### Testing (M2)
+
+`tests/block_cases.c`, `tests/join_cases.c`, `tests/stack_cases.c` (cases),
+`tests/join_property.c` (fixed-seed: every row has exactly the expected width,
+the expected row count, valid UTF-8 for valid input, equality with an oracle
+built line by line from the public `irodori_fit`, exact-size heap buffers for
+inputs and output so ASan sees any over-read / overflow, every shorter buffer
+fails cleanly, plus an exhaustive wide-character-at-the-cell-edge sweep) and
+`tests/join_golden.c` (the menu layout of `examples/styled_menu.c` as full
+goldens at each `irodori_color_level`). The wide-character-at-a-cell-boundary,
+middle-alignment rounding, gap padding, natural-width and gutter properties were
+mutation-checked (each deliberately broken in a scratch copy; the tests fail).
+
+---
+
 ## Open items
 
 Contract-level things not yet decided:
@@ -307,8 +426,23 @@ Contract-level things not yet decided:
 - **Escape-aware truncation of malformed trailing escapes** (see Truncate / pad /
   fit): input that ends inside an escape sequence is not repaired.
 
-- **Join helpers scope:** M2 lists horizontal join and vertical stack; the
-  exact signatures and how far they go (avoiding a mini UI toolkit) are undecided.
+- **Join scope beyond M2:** per-column vertical alignment (only one `valign` for
+  the whole join), per-column ellipsis / gutter, trimming trailing blanks of the
+  last column, wrapping, boxes and borders are not offered (avoiding a mini UI toolkit);
+  revisit with Chakai / Ishidatami usage.
+- **Block shape:** `'\n'`-separated text was chosen over an array of lines
+  (nesting, no pointer arrays); the cost is that a caller with an array of
+  strings joins them first, and a line cannot contain a literal newline. A
+  line-array variant (`const char *const *lines, size_t n`) could be added.
+- **Join block limit:** `IRODORI_JOIN_MAX_BLOCKS` (32) exists only to keep the
+  join allocation-free; a caller-supplied scratch array (arena-friendly, an M3
+  item) could lift it.
+- **`IrodoriBlock` shared by join and stack:** `width` is read only by the join;
+  split into two types if this proves confusing.
+- **Style handling:** SGR is never parsed (by design); an optional "close
+  the style with the *cell's* own style" or a hyperlink-aware reset is not
+  offered. `IRODORI_JOIN_RESET` resets SGR only.
+- **Cross-cell Unicode merging** (see Decisions made in M2): not guarded.
 - **Emoji / CJK matrix:** the full supported-class matrix is documented only in
   M3 (the M0 behavior is summarized under Decisions).
 - **Render sanitization:** whether M3 strips or escapes embedded control /

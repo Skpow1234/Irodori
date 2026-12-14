@@ -5,8 +5,9 @@
  * state, no hidden allocation, no dependencies. See docs/contract.md for the
  * API contract and docs/architecture.md for the design.
  *
- * Status: v0.1.0 released (M0: style + width + ANSI render); M1 (truncate / pad /
- * fit / degrade) is unreleased, target tag v0.2.0. Experimental until v1.0.0.
+ * Status: v0.1.0 (M0: style + width + ANSI render) and v0.2.0 (M1: truncate /
+ * pad / fit / degrade) are released; v0.3.0 adds the join helpers (M2).
+ * Experimental until v1.0.0.
  */
 #ifndef IRODORI_IRODORI_H
 #define IRODORI_IRODORI_H
@@ -21,7 +22,7 @@ extern "C" {
 /* Keep in sync with project(Irodori VERSION ...) in CMakeLists.txt
    (checked by the style_cases test). */
 #define IRODORI_VERSION_MAJOR 0
-#define IRODORI_VERSION_MINOR 2
+#define IRODORI_VERSION_MINOR 3
 #define IRODORI_VERSION_PATCH 0
 
 /* ------------------------------------------------------------------ */
@@ -214,6 +215,117 @@ int irodori_fit(char *dst, size_t dst_sz, const char *src, size_t len, int cols,
  */
 int irodori_render(char *dst, size_t dst_sz,
                    const char *text, IrodoriStyle style, irodori_color_level level);
+
+/* ------------------------------------------------------------------ */
+/* Join helpers: horizontal join, vertical stack                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A block is multi-line text: lines separated by '\n' (a separator, not a
+ * terminator). "" is one empty line, "a\nb" two lines, "a\n" two lines (the
+ * second empty). Every line is laid out on its own; a line is never split
+ * across blocks. `text` / `len` follow irodori_width (len == IRODORI_NPOS:
+ * NUL-terminated; NULL only with len == 0, treated as ""); each block is capped
+ * at IRODORI_MAX_INPUT_LEN. A block is typically built from irodori_render() /
+ * irodori_fit() output joined with '\n'.
+ */
+typedef struct {
+    const char *text;
+    size_t len;
+    int width;           /* irodori_join_h only: column width in columns, 0 = the
+                            block's own width (widest line); negative is invalid */
+    irodori_align align; /* where each line sits in the column / stack width */
+} IrodoriBlock;
+
+/* Most blocks irodori_join_h accepts (IRODORI_ERR_ARG above): layouts needing
+   more are not "simple layouts", and a fixed bound keeps the join allocation-free. */
+#define IRODORI_JOIN_MAX_BLOCKS 32
+
+/* Vertical alignment of a shorter block next to taller ones (irodori_join_h):
+   TOP = blank rows below, BOTTOM = blank rows above, MIDDLE = split, the odd
+   row goes below. */
+typedef enum {
+    IRODORI_VALIGN_TOP = 0,
+    IRODORI_VALIGN_MIDDLE,
+    IRODORI_VALIGN_BOTTOM
+} irodori_valign;
+
+/* Flag for IrodoriJoinOpts.flags / IrodoriStackOpts.flags: append "ESC[0m"
+   after every cell (join) / line (stack) and after a gutter that contains an
+   escape sequence, so a style a fragment left open cannot bleed into the next
+   cell. Redundant (but harmless) for text from irodori_render(), which already
+   resets. Unknown flag bits are ignored. */
+#define IRODORI_JOIN_RESET ((uint32_t)1u)
+
+typedef struct {
+    const char *gutter;   /* NUL-terminated, no '\n': written between adjacent columns on
+                             every row (NULL / "" = none) */
+    const char *ellipsis; /* NUL-terminated, no '\n': used when a line is cut to its
+                             column (NULL / "" = hard cut), as in irodori_fit */
+    irodori_valign valign;
+    uint32_t flags;       /* IRODORI_JOIN_* */
+} IrodoriJoinOpts;
+
+/* irodori_stack_v width modes (IrodoriStackOpts.width): 0 = lines are left as
+   they are (ragged), > 0 = every line is fitted to exactly that many columns,
+   IRODORI_STACK_WIDEST = padded to the widest line of all blocks. */
+#define IRODORI_STACK_WIDEST (-1)
+
+typedef struct {
+    int width;            /* 0, > 0 or IRODORI_STACK_WIDEST; other negatives are invalid */
+    int gap;              /* blank lines between consecutive blocks, 0 .. IRODORI_MAX_INPUT_LEN */
+    const char *ellipsis; /* as in IrodoriJoinOpts; used for width > 0 only */
+    uint32_t flags;       /* IRODORI_JOIN_* */
+} IrodoriStackOpts;
+
+/*
+ * Size of a block: *width = columns of its widest line (irodori_width of each
+ * line, escapes count 0), *height = number of lines (>= 1). Either pointer may
+ * be NULL. Returns 0 or a negative irodori_status; on failure the outputs are
+ * not written. The `width` / `align` members of `block` are not read.
+ */
+int irodori_block_size(const IrodoriBlock *block, int *width, int *height);
+
+/*
+ * Horizontal join: lay `n` blocks side by side. Row r of the output is, for
+ * every block in order, its line r (shifted by `valign`; blank rows where the
+ * block has no line) fitted with irodori_fit() to exactly the column width and
+ * aligned by block.align, with opts->gutter between neighbours. Every output
+ * row therefore has the same display width (the sum of the column widths and
+ * gutters); wide characters are cut between characters and the spare column
+ * padded; the output has max(block heights) rows separated by '\n' (no trailing
+ * '\n'), so a joined result is itself a block. n == 0 gives "". opts == NULL
+ * means all defaults; 0 < n <= IRODORI_JOIN_MAX_BLOCKS otherwise IRODORI_ERR_ARG
+ * (also for blocks == NULL with n > 0, a negative width, an align / valign outside the
+ * enums, a gutter / ellipsis containing '\n').
+ *
+ * Styles: the join never parses or repairs SGR state. Every line of every block
+ * must be self-contained (opened styles closed, as irodori_render() writes
+ * them); a style left open is not closed at the cell edge unless
+ * IRODORI_JOIN_RESET is set. Padding added by the join sits outside styled text
+ * that was rendered before joining: fit before rendering when the style (a
+ * background) must cover the cell.
+ *
+ * Buffer rules as irodori_fit (dst first, NUL-terminated, all-or-nothing, size
+ * query with dst == NULL && dst_sz == 0). Returns the bytes written (excluding
+ * the NUL) or a negative irodori_status; an output longer than INT_MAX bytes is
+ * IRODORI_ERR_TOO_LONG. `dst` must not overlap any input.
+ */
+int irodori_join_h(char *dst, size_t dst_sz, const IrodoriBlock *blocks, size_t n,
+                   const IrodoriJoinOpts *opts);
+
+/*
+ * Vertical stack: the lines of all blocks one below the other, '\n' between
+ * lines (no trailing '\n'), opts->gap blank lines between consecutive blocks.
+ * With opts->width != 0 every line, blank gap lines included, is exactly
+ * that wide (or the widest line's width): fitted with irodori_fit() and aligned
+ * by its block's `align`; the `width` member of a block is not read.
+ * opts == NULL means defaults (no padding, no gap), in which case the
+ * output is the blocks joined by '\n'. Styles, buffer rules and errors as for
+ * irodori_join_h (n has no limit; n == 0 gives "").
+ */
+int irodori_stack_v(char *dst, size_t dst_sz, const IrodoriBlock *blocks, size_t n,
+                    const IrodoriStackOpts *opts);
 
 #ifdef __cplusplus
 }

@@ -6,6 +6,34 @@ All notable changes to this project are documented here, in the style of
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
+- M2 (Join helpers):
+- `irodori_join_h`: horizontal join of up to `IRODORI_JOIN_MAX_BLOCKS` (32)
+  multi-line blocks with a per-block column width (or its own width), per-block
+  alignment, a gutter, `irodori_valign` (top / middle / bottom) and an
+  ellipsis. Every cell is fitted to exactly its width (`irodori_fit`
+  semantics, so a wide character at a cell edge never shifts the next cell);
+  shorter blocks are padded with blanks to the tallest.
+- `irodori_stack_v`: vertical stack with an optional blank-line gap, optional
+  equal width (fixed or `IRODORI_STACK_WIDEST`) and per-block alignment.
+- `irodori_block_size`: width of the widest line and number of lines of a block.
+- `IrodoriBlock`: text with `'\n'` as line separator (render / fit / join
+  output nests as a block). Style contract: the helpers never parse or repair
+  SGR state, lines must be self-contained (as `irodori_render` writes them);
+  the opt-in flag `IRODORI_JOIN_RESET` appends `ESC[0m` after cells / lines
+  that contain an escape. Same buffer rules as `irodori_fit` (dst first,
+  all-or-nothing, size query, 1 MiB cap per block, no allocation).
+- Changed: `examples/styled_menu.c` now lays out a title, a two-column body and
+  a hint line with the join helpers.
+- Internal: the fit core of `irodori_fit` is shared as `irodori_text_fit` (no
+  behavior change); new `src/irodori_join.c`.
+- Tests: new `block_cases`, `join_cases`, `stack_cases`, `join_property`
+  (fixed seed, oracle from `irodori_fit`, exact-size heap buffers, also run
+  under ASan / UBSan), `join_golden` (the menu layout at every
+  `irodori_color_level`); all labelled `unit`.
+- Version bumped to 0.3.0 (`project(VERSION)` and `IRODORI_VERSION_MINOR`).
+
 ## [0.2.0] - 2026-12-14
 
 - M1 (Truncate / pad / degrade):

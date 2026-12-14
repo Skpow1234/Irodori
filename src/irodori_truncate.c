@@ -183,15 +183,30 @@ int irodori_pad(char *dst, size_t dst_sz, const char *src, size_t len, int cols,
     return irodori_out_finish(&o);
 }
 
+void irodori_text_fit(irodori_out *o, const unsigned char *s, size_t n, int cols,
+                      const unsigned char *ell, size_t ell_n, int ell_w, irodori_align align)
+{
+    irodori_out dry;
+    size_t left;
+    size_t right;
+    int src_w = irodori_text_measure(s, n);
+    int w;
+
+    /* Dry run: how wide is the truncated text? (needed for right / centre) */
+    irodori_out_init(&dry, NULL, 0);
+    w = truncate_core(&dry, s, n, src_w, cols, ell, ell_n, ell_w);
+    pad_split(w, cols, align, &left, &right);
+
+    irodori_out_fill(o, ' ', left);
+    (void)truncate_core(o, s, n, src_w, cols, ell, ell_n, ell_w);
+    irodori_out_fill(o, ' ', right);
+}
+
 int irodori_fit(char *dst, size_t dst_sz, const char *src, size_t len, int cols,
                 const char *ellipsis, irodori_align align)
 {
     fit_input in;
-    irodori_out dry;
     irodori_out o;
-    size_t left;
-    size_t right;
-    int w;
     int status = irodori_out_check(dst, dst_sz);
 
     if (status < 0) {
@@ -208,14 +223,7 @@ int irodori_fit(char *dst, size_t dst_sz, const char *src, size_t len, int cols,
         cols = 0;
     }
 
-    /* Dry run: how wide is the truncated text? (needed for right / centre) */
-    irodori_out_init(&dry, NULL, 0);
-    w = truncate_core(&dry, in.s, in.n, in.src_w, cols, in.ell, in.ell_n, in.ell_w);
-    pad_split(w, cols, align, &left, &right);
-
     irodori_out_init(&o, dst, dst_sz);
-    irodori_out_fill(&o, ' ', left);
-    (void)truncate_core(&o, in.s, in.n, in.src_w, cols, in.ell, in.ell_n, in.ell_w);
-    irodori_out_fill(&o, ' ', right);
+    irodori_text_fit(&o, in.s, in.n, cols, in.ell, in.ell_n, in.ell_w, align);
     return irodori_out_finish(&o);
 }

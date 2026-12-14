@@ -14,7 +14,7 @@ irodori/
     irodori_render.c
     irodori_truncate.c     (M1: truncate, pad, fit)
     irodori_degrade.c      (M1: RGB -> 256 -> 16)
-    irodori_join.c         (M2, planned)
+    irodori_join.c         (M2: irodori_block_size, irodori_join_h, irodori_stack_v)
   tests/
     test_util.h            (tiny assert helper)
     width_cases.c
@@ -24,6 +24,11 @@ irodori/
     pad_cases.c            (M1: pad + fit)
     degrade_cases.c        (M1)
     truncate_property.c    (M1: fixed-seed property test)
+    block_cases.c          (M2: irodori_block_size)
+    join_cases.c           (M2: irodori_join_h)
+    stack_cases.c          (M2: irodori_stack_v)
+    join_property.c        (M2: fixed-seed property test, oracle built from irodori_fit)
+    join_golden.c          (M2: menu layout goldens at every color level)
     truncate_fuzz.c        (M3, planned)
   tools/gen_width_tables.py (regenerates irodori_width_tables.h; not part of the build)
   examples/styled_menu.c
@@ -37,10 +42,12 @@ irodori/
 ```
 
 Present as of v0.1.0 (M0): the M0 files (style, width, width tables, render, the
-three M0 tests, the example). M1 (unreleased, target v0.2.0) adds the files marked
-M1 and moves the UTF-8 decoding / width / escape scanning out of `irodori_width.c`
-into `irodori_text.c`, shared by width, truncate / pad / fit and render. Files
-marked planned do not exist yet.
+three M0 tests, the example). M1 (v0.2.0) added the files marked M1 and moved the
+UTF-8 decoding / width / escape scanning out of `irodori_width.c` into
+`irodori_text.c`, shared by width, truncate / pad / fit and render. M2 (v0.3.0)
+adds the files marked M2: `irodori_join.c` reuses the fit core
+(`irodori_text_fit`, exported from `irodori_truncate.c` through `irodori_text.h`)
+for every cell. Files marked planned do not exist yet.
 
 No `cmake/Dependencies.cmake` (nothing is fetched) and no `tests/fakes/`
 (nothing to fake): Irodori has no upstream, see [relations.md](relations.md#requires).
@@ -83,6 +90,24 @@ int  irodori_render(char *dst, size_t dst_sz,
                     const char *text, IrodoriStyle style, irodori_color_level level);
 ```
 
+Layout (M2): blocks of `'\n'`-separated text, placed side by side or stacked
+into a caller buffer; every cell goes through the same fit core, so widths are
+exact (exact signatures and rules: [contract.md](contract.md#decisions-made-in-m2-v030)).
+
+```c
+typedef struct { const char *text; size_t len; int width; irodori_align align; } IrodoriBlock;
+int irodori_block_size(const IrodoriBlock *block, int *width, int *height);
+int irodori_join_h(char *dst, size_t dst_sz, const IrodoriBlock *blocks, size_t n,
+                   const IrodoriJoinOpts *opts);   /* columns, gutter, valign */
+int irodori_stack_v(char *dst, size_t dst_sz, const IrodoriBlock *blocks, size_t n,
+                    const IrodoriStackOpts *opts); /* gap, equal width, align */
+```
+
+A menu screen is `irodori_fit` + `irodori_render` per cell, `irodori_join_h`
+for the columns and `irodori_stack_v` for the rows (see `examples/styled_menu.c`).
+The helpers never parse SGR state: fragments from `irodori_render` are
+self-contained, and `IRODORI_JOIN_RESET` is the opt-in safety net.
+
 Prefer **value styles** + explicit render into caller-owned buffers.
 Public surface and stability: [contract.md](contract.md).
 
@@ -107,4 +132,5 @@ Public surface and stability: [contract.md](contract.md).
 | Full Unicode width tables | Correctness vs binary size |
 | RGB always stored | Flexible vs need degrade every render |
 | ANSI out vs cells | Irodori stays presentation-neutral; the caller decides how output is presented |
-| Rich layout | Join helpers vs building a mini UI toolkit (resist) |
+| Rich layout | Join helpers vs building a mini UI toolkit (resist): M2 offers two functions and a measure helper; no borders, wrapping or widgets |
+| Blocks as `'\n'` text | Nests with render / fit / join output and needs no pointer arrays, but a line cannot contain a newline |
