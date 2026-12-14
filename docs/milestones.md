@@ -107,3 +107,5 @@ terminal (rendering of the demo was not looked at in one); clang was not run.
 Guidance, not a requirement: Irodori has no upstream, so M0 can begin at any
 time. A sensible order is width first (the hardest part is UTF-8 display
 width), then render, then degrade.
+
+Features beyond M3: see [roadmap.md](roadmap.md).

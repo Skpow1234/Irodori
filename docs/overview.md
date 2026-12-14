@@ -3,9 +3,9 @@
 **彩り** — *coloring / adornment*  
 Terminal styling and text-measure library for the Chakai Stack. C17 static library.
 
-Inspiration (ideas only, not an API clone): **Lip Gloss** — declarative
-styles, width-aware truncate/pad, composition helpers. **Irodori** adorns
-text; it does not open a terminal and does not run an app loop.
+**Irodori** adorns text with declarative styles, width-aware truncate / pad and
+simple composition helpers; it does not open a terminal and does not run an app
+loop.
 
 ---
 
@@ -41,7 +41,7 @@ and is consumed by git tag.
 - Full CSS-like layout engine
 - Image protocols
 - Perfect emoji ZWJ / every Unicode edge case on day one (budget deliberately)
-- Cloning Lip Gloss API names
+- Copying another toolkit's API surface
 
 ---
 

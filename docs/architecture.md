@@ -121,7 +121,7 @@ Public surface and stability: [contract.md](contract.md).
 4. **No alloc in hot `view`** — caller-supplied arena / fixed scratch (e.g. a Chakai frame).
 5. **Golden VT snapshots** — style regressions are otherwise invisible.
 6. **Budget Unicode** — document which width classes you support in v1.
-7. **C idioms** — `irodori_*` snake_case; not a Go struct tag cosplay.
+7. **C idioms** — `irodori_*` snake_case, plain structs and enums, no macros that hide control flow.
 
 ---
 
